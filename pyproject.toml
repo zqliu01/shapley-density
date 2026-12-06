@@ -1,0 +1,16 @@
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E741", "B905"]   # l is the paper's symbol for the loss and for eigenvalues; zip without strict=
+
+# These run scripts of the application keep the line layout of the versions that produced the committed results.
+[tool.ruff.lint.per-file-ignores]
+"experiments/maestro/flow_setup.py" = ["E501"]
+"experiments/maestro/pretrain.py" = ["E501"]
+"experiments/maestro/run_shape.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["shape/tests", "tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning", "ignore::UserWarning"]

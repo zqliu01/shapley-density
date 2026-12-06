@@ -1,0 +1,21 @@
+# Environment used for the results in this repository (conda-forge).
+#   conda env create -f environment.yml && conda activate shape
+# The method, the package shapley_density, is installed from the folder shape/: pip install -e shape
+name: shape
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy=2.5.4
+  - scipy=1.18.1
+  - matplotlib=3.11.2
+  - pytest=9.2.0
+  # Monte Carlo estimators of the simulation study
+  - shapiq=1.8.0
+  - py-xgboost=3.4.2
+  # MAESTRO application (the GPU runs used PyTorch 2.9.0 and 2.12.1 with CUDA)
+  - pytorch>=2.9
+  - pip
+  - pip:
+      - pretty_midi==0.2.11.post0
+      - dattri==0.3.0   # its MIDI tokenizer

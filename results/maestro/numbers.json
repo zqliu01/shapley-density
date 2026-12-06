@@ -1,0 +1,206 @@
+{
+ "excerpts": 4512,
+ "compositions": 94,
+ "excerpts_per_composition": 48,
+ "groups": [
+  "Bach",
+  "Beethoven",
+  "Chopin",
+  "Liszt",
+  "Schubert",
+  "Schumann"
+ ],
+ "excerpts_per_group": [
+  1392,
+  768,
+  816,
+  768,
+  432,
+  336
+ ],
+ "compositions_per_group": [
+  29,
+  16,
+  17,
+  16,
+  9,
+  7
+ ],
+ "heldout": {
+  "Bach": {
+   "compositions": 13,
+   "excerpts": 104
+  },
+  "Beethoven": {
+   "compositions": 15,
+   "excerpts": 120
+  },
+  "Chopin": {
+   "compositions": 29,
+   "excerpts": 232
+  }
+ },
+ "pretrain": {
+  "compositions": 229,
+  "composers": 42,
+  "fit_compositions": 206,
+  "valid_compositions": 23,
+  "fit_excerpts": 29156,
+  "valid_excerpts": 2324
+ },
+ "T": 50.0,
+ "N": 4000,
+ "h": 0.0125,
+ "curvature_bound": 77.70243829233166,
+ "utility_at_start": {
+  "Bach": -5.966147422790527,
+  "Beethoven": -5.966146945953369,
+  "Chopin": -5.966146469116211
+ },
+ "utility_at_T": {
+  "Bach": -2.524991273880005,
+  "Beethoven": -2.4597718715667725,
+  "Chopin": -2.6163170337677
+ },
+ "gain": {
+  "Bach": 3.4411561489105225,
+  "Beethoven": 3.5063750743865967,
+  "Chopin": 3.3498294353485107
+ },
+ "total_value": {
+  "Bach": 3.4268256390665286,
+  "Beethoven": 3.4927398599813366,
+  "Chopin": 3.3359850019896613
+ },
+ "total_value_over_gain": {
+  "Bach": 0.9958355537430259,
+  "Beethoven": 0.9961113075138873,
+  "Chopin": 0.9958671229010174
+ },
+ "confidence_level": 0.95,
+ "critical_value": 1.9599639845400534,
+ "cells_with_interval_excluding_one": 11,
+ "cells": 18,
+ "relative_value": {
+  "Bach": {
+   "Bach": 1.2057635141364185,
+   "Beethoven": 0.9560492333436023,
+   "Chopin": 0.9334859973020979,
+   "Liszt": 0.7893553159029102,
+   "Schubert": 0.9865856543339141,
+   "Schumann": 0.9082646369941102
+  },
+  "Beethoven": {
+   "Bach": 1.0267319168325968,
+   "Beethoven": 1.0503979856933205,
+   "Chopin": 0.9715083020481814,
+   "Liszt": 0.8983832996948293,
+   "Schubert": 1.0600844274834196,
+   "Schumann": 0.9982675519249188
+  },
+  "Chopin": {
+   "Bach": 0.9316488512528711,
+   "Beethoven": 1.0156196664438062,
+   "Chopin": 1.0640231463069043,
+   "Liszt": 0.9763524086235413,
+   "Schubert": 1.0813212454958796,
+   "Schumann": 1.0414779165584107
+  }
+ },
+ "se_relative_value": {
+  "Bach": {
+   "Bach": 0.03590547522998667,
+   "Beethoven": 0.029019107648477722,
+   "Chopin": 0.032039105183222547,
+   "Liszt": 0.017904371764062118,
+   "Schubert": 0.024888014883552582,
+   "Schumann": 0.03836843953030228
+  },
+  "Beethoven": {
+   "Bach": 0.019744739418608555,
+   "Beethoven": 0.015321164347889757,
+   "Chopin": 0.012919940562830978,
+   "Liszt": 0.01606858716512293,
+   "Schubert": 0.017237253458806553,
+   "Schumann": 0.020865368259702536
+  },
+  "Chopin": {
+   "Bach": 0.022224790107136808,
+   "Beethoven": 0.022567399874502212,
+   "Chopin": 0.03010644705635209,
+   "Liszt": 0.023406000289714134,
+   "Schubert": 0.032626716865907034,
+   "Schumann": 0.03325641609712679
+  }
+ },
+ "own_composer": {
+  "Bach": {
+   "relative_value": 1.2057635141364185,
+   "se": 0.03590547522998667,
+   "ci_low": 1.1353900758378497,
+   "ci_high": 1.2761369524349873,
+   "z_against_one": 5.730700201527311,
+   "p_against_one": 1.000169030865757e-08,
+   "relative_value_of_the_rest": 0.9081978167699055,
+   "difference": 0.29756569736651295,
+   "se_difference": 0.0379029316594133,
+   "z_difference": 7.850730387832986,
+   "p_difference": 4.1362129079456016e-15
+  },
+  "Beethoven": {
+   "relative_value": 1.0503979856933205,
+   "se": 0.015321164347889757,
+   "ci_low": 1.0203690553702376,
+   "ci_high": 1.0804269160164035,
+   "z_against_one": 3.2894357471116127,
+   "p_against_one": 0.001003884741819686,
+   "relative_value_of_the_rest": 0.9896619516526524,
+   "difference": 0.060736034040668185,
+   "se_difference": 0.01766648772006225,
+   "z_difference": 3.437923542193149,
+   "p_difference": 0.0005861931888080441
+  },
+  "Chopin": {
+   "relative_value": 1.0640231463069043,
+   "se": 0.03010644705635209,
+   "ci_low": 1.0050155943739922,
+   "ci_high": 1.1230306982398164,
+   "z_against_one": 2.126559344152043,
+   "p_against_one": 0.03345671353735752,
+   "relative_value_of_the_rest": 0.9858650196465275,
+   "difference": 0.0781581266603768,
+   "se_difference": 0.035915327905286634,
+   "z_difference": 2.176177448984731,
+   "p_difference": 0.02954199447371009
+  }
+ },
+ "spearman_similarity_vs_relative_value": {
+  "Bach": 0.8285714285714287,
+  "Beethoven": 0.6,
+  "Chopin": 0.7714285714285715
+ },
+ "checks": {
+  "largest_relative_gap_between_group_values_and_difference_quotients": 0.00014549023656343986,
+  "design_effect_of_relative_values": {
+   "min": 5.367753805860812,
+   "median": 11.951364929522889,
+   "max": 28.107497017141682
+  },
+  "half_step": {
+   "N": 8000,
+   "largest_change_of_a_relative_value_in_standard_errors": 0.012699320659030112,
+   "largest_change_of_a_relative_value": 0.0002938260931037995,
+   "total_value_over_gain": {
+    "Bach": 0.9979253455902737,
+    "Beethoven": 0.9980627861580661,
+    "Chopin": 0.9979415786087251
+   }
+  }
+ },
+ "seconds_per_run": {
+  "base": {
+   "forward": 197.8475034236908,
+   "backward": 1610.8129534721375
+  }
+ }
+}

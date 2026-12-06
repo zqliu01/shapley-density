@@ -1,0 +1,18 @@
+{
+ "code_version": "94760e3c1c1888b9687bf7ea86c6a5dad354c488",
+ "T": 50.0,
+ "N": 4000,
+ "h": 0.0125,
+ "curvature_bound": 77.70243829233166,
+ "h_times_bound": 0.9712804786541458,
+ "top_eigenvalue_at_start": 0.39847391843795776,
+ "top_eigenvalue_at_T": 14.21147632598877,
+ "train_excerpts": 4512,
+ "parameters": 200070,
+ "heldout_excerpts": {
+  "Bach": 104,
+  "Beethoven": 120,
+  "Chopin": 232
+ },
+ "torch": "2.9.0+cu128"
+}

@@ -19,9 +19,11 @@ Reads raw/simulation/{accuracy,reference,inference} and writes to results/simula
   illustration.json      the exact density of the two-dimensional PRM game and one sample, for the density map.
   numbers.json           the numbers quoted in the text, and the code versions recorded in the raw outputs.
 
-The summary is written only if every output of the study is present and the outputs of every cell (a game, a sample
-size and, in the accuracy stage, an estimator) come from one version of the code; --allow-partial summarizes what
-exists and lists what is missing. Different cells may come from different versions, which numbers.json records.
+The summary is written only if every output of the study is present and complete (a Monte Carlo output holds all
+budgets of the design, a reference chunk its share of the permutations, an inference output its replications) and
+the outputs of every cell (a game, a sample size and, in the accuracy stage, an estimator) come from one version of
+the code; --allow-partial summarizes what exists and lists what is missing. Different cells may come from different
+versions, which numbers.json records.
 
 Usage, from the repository root:
     python -m experiments.simulation.summarize
@@ -90,8 +92,8 @@ def accuracy(raw: Path, st, truth_coef: dict, sd: dict, inputs: Inputs) -> list[
             for rep in range(C.REPLICATIONS):
                 truth = None
                 for method in ("shape", *C.METHODS):
-                    z = inputs.load(raw / "accuracy" / game / f"n{n}_rep{rep}_{method}.npz", "accuracy",
-                                    f"{game}, n = {n}, {method}")
+                    path = raw / "accuracy" / game / f"n{n}_rep{rep}_{method}.npz"
+                    z = inputs.load(path, "accuracy", f"{game}, n = {n}, {method}")
                     if z is None:
                         continue
                     if truth is None:
@@ -104,6 +106,9 @@ def accuracy(raw: Path, st, truth_coef: dict, sd: dict, inputs: Inputs) -> list[
                                      "seconds_repeated": float(z["seconds_repeated"]),
                                      "seconds_with_se": float(z["seconds_with_se"])})
                         continue
+                    if not np.array_equal(z["budget_mult"], np.asarray(C.BUDGETS, dtype=float)):
+                        inputs.missing.append(f"{path} (holds the budgets {z['budget_mult'].tolist()}, "
+                                              f"not {list(C.BUDGETS)})")
                     for k, mult in enumerate(z["budget_mult"]):
                         est = z["estimate"][k]
                         if not np.all(np.isfinite(est)):
@@ -116,8 +121,12 @@ def accuracy(raw: Path, st, truth_coef: dict, sd: dict, inputs: Inputs) -> list[
                                      "evaluations": int(z["queries"][k]), "rmse": e, "rrmse": e / sd[game],
                                      "seconds": float(z["seconds"][k])})
                 # high-budget reference: merge the chunks of this sample
-                zs = [inputs.load(raw / "reference" / game / f"n{n}_rep{rep}_chunk{c}.npz", "reference",
-                                  f"{game}, n = {n}") for c in range(C.REFERENCE_CHUNKS)]
+                paths = [raw / "reference" / game / f"n{n}_rep{rep}_chunk{c}.npz" for c in range(C.REFERENCE_CHUNKS)]
+                zs = [inputs.load(path, "reference", f"{game}, n = {n}") for path in paths]
+                for path, z in zip(paths, zs):
+                    if z is not None and int(z["counts"].sum()) != C.REFERENCE_PERMUTATIONS // C.REFERENCE_CHUNKS:
+                        inputs.missing.append(f"{path} (holds {int(z['counts'].sum())} permutations, not "
+                                              f"{C.REFERENCE_PERMUTATIONS // C.REFERENCE_CHUNKS})")
                 if all(z is not None for z in zs):
                     if truth is None:
                         truth = st.evaluate(truth_coef[game], C.sample(st, n, rep))
@@ -180,8 +189,11 @@ def inference(raw: Path, st, truth_coef: dict, inputs: Inputs) -> list[dict]:
         truth = st.evaluate(truth_coef[game], Z)
         for n in C.SAMPLE_SIZES:
             blocks = range(0, C.INFERENCE_REPLICATIONS, C.INFERENCE_CHUNK)
-            zs = [inputs.load(raw / "inference" / game / f"n{n}_reps{a}-{a + C.INFERENCE_CHUNK}.npz", "inference",
-                              f"{game}, n = {n}") for a in blocks]
+            paths = [raw / "inference" / game / f"n{n}_reps{a}-{a + C.INFERENCE_CHUNK}.npz" for a in blocks]
+            zs = [inputs.load(path, "inference", f"{game}, n = {n}") for path in paths]
+            for path, a, z in zip(paths, blocks, zs):
+                if z is not None and not np.array_equal(z["reps"], np.arange(a, a + C.INFERENCE_CHUNK)):
+                    inputs.missing.append(f"{path} (does not hold the replications {a} to {a + C.INFERENCE_CHUNK - 1})")
             zs = [z for z in zs if z is not None]
             if not zs:
                 continue
@@ -270,7 +282,7 @@ def main() -> None:
     mixed = inputs.mixed_cells()
     if inputs.missing or mixed:
         example = f", e.g. {inputs.missing[0]}" if inputs.missing else ""
-        print(f"{len(inputs.missing)} raw outputs are missing{example}")
+        print(f"{len(inputs.missing)} raw outputs are missing or incomplete{example}")
         if mixed:
             print(f"the outputs of {len(mixed)} cells come from several code versions, e.g. {mixed[0]}")
         if not args.allow_partial:

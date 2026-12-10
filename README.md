@@ -58,13 +58,16 @@ at once.
 
 ```
 make maestro-data MAESTRO_ZIP=maestro-v2.0.0-midi.zip
-make maestro-pretrain maestro-flow maestro-runs
+make maestro-pretrain maestro-flow
+make maestro-runs FORCE=1
 make maestro-summary displays
 ```
 
 The three GPU steps take about eight hours on one NVIDIA RTX 4090. The outputs of the runs reported in the paper
 are in `results/maestro/runs`, so `make maestro-summary` can rebuild the tables after `make maestro-data` without a
-GPU.
+GPU. `make maestro-runs` skips a run whose output exists and was computed from the same sample, pretrained body
+and settings, which resumes an interrupted series; `FORCE=1` makes the runs again and replaces the outputs in the
+repository once all of them are complete.
 
 ## License
 

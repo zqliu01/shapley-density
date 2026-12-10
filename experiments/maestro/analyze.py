@@ -1,7 +1,8 @@
 """Composer-group values with standard errors, from the Algorithm 2 runs.
 
 Inputs: the base run and, for each of the six groups, the two runs in which the weights of that group are scaled by
-1 + eps and 1 - eps (results/maestro/runs), and the sample (data/maestro).
+1 + eps and 1 - eps (results/maestro/runs), and the sample (data/maestro). The runs must have been computed from
+that sample and with one pretrained body, which the fingerprints that they record show (`check_inputs`).
 
 Quantities, for a group S of training excerpts and each held-out set:
   group value      Phi(S) = n^{-1} sum_{j in S} phi(z_j);
@@ -41,7 +42,7 @@ import numpy as np
 from scipy.stats import spearmanr
 from shapley_density import group_influence, standard_error
 
-from .common import DATA_DIR, ROOT
+from .common import DATA_DIR, ROOT, density_fingerprint, sample_fingerprint
 from .prepare_data import N_EVENTS
 
 RESULTS_DIR = ROOT / "results" / "maestro"
@@ -53,6 +54,34 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
+
+
+def check_inputs(results: Path, data_dir: Path) -> None:
+    """Stops unless the flow settings and every run in `results` record the sample in `data_dir` and the same
+    pretrained body, every run has the horizon and the number of steps of the flow settings (twice the steps for
+    the half-step check), and the density array of every run is the one that its record describes."""
+    sample, flow = sample_fingerprint(data_dir), None
+    for path in [results / "flow.json", *sorted((results / "runs").glob("*.json"))]:
+        with open(path) as f:
+            record = json.load(f)
+        if not {"sample", "body"} <= record.keys() or (path.name != "flow.json" and "density" not in record):
+            problem = "does not record the fingerprints of its sample, its pretrained body and its density array"
+        elif record["sample"] != sample:
+            problem = f"was computed from another sample than the one in {data_dir}"
+        elif flow is None:
+            flow = record
+            continue
+        elif record["body"] != flow["body"]:
+            problem = "was computed with another pretrained body than flow.json"
+        elif (record["T"], record["N"]) != (flow["T"], (2 if path.stem == "halfstep" else 1) * flow["N"]):
+            problem = "does not have the horizon and the number of steps of flow.json"
+        elif record["density"] != density_fingerprint(np.load(path.with_suffix(".phi.npy"))):
+            problem = f"does not describe the density array in {path.with_suffix('.phi.npy').name}"
+        else:
+            continue
+        raise SystemExit(f"{path} {problem}. Make the flow settings and the runs again (make maestro-flow, then "
+                         "make maestro-runs FORCE=1), or prepare the data of these results again (make "
+                         "maestro-data). The tables in results/maestro were left untouched.")
 
 
 def load_run(runs: Path, name: str) -> tuple[dict, np.ndarray]:
@@ -85,6 +114,8 @@ def main() -> None:
     if not (args.data_dir / "sample.npz").exists():
         raise SystemExit(f"no prepared data under {args.data_dir}; run `make maestro-data` first. "
                          "The tables in results/maestro were left untouched.")
+
+    check_inputs(args.results, args.data_dir)
 
     z = np.load(args.data_dir / "sample.npz")
     comp_of, group_of_comp = z["train_composition"], z["composition_group"]     # excerpt -> composition -> group

@@ -2,6 +2,7 @@
 PYTHON ?= python
 WORKERS ?= 8
 HEAVY_WORKERS ?= 2
+FORCE ?= 0
 
 .PHONY: displays simulation-summary maestro-summary test simulation maestro-data maestro-pretrain maestro-flow \
         maestro-runs
@@ -35,5 +36,5 @@ maestro-pretrain:    ## pretrain the Music Transformer on the pretraining pool (
 maestro-flow:        ## fix the step size and record the training curve (GPU)
 	$(PYTHON) -m experiments.maestro.flow_setup --body raw/maestro/pretrain/body.pt --out results/maestro
 
-maestro-runs:        ## the base run, the twelve reweighted runs and the half-step check (GPU)
-	PYTHON=$(PYTHON) bash experiments/maestro/run_all.sh
+maestro-runs:        ## the base run, the twelve reweighted runs and the half-step check (GPU); FORCE=1 runs again
+	PYTHON=$(PYTHON) FORCE=$(FORCE) bash experiments/maestro/run_all.sh

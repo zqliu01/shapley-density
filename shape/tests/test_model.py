@@ -4,6 +4,8 @@ differentiates automatically.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 import torch
@@ -159,3 +161,69 @@ def test_a_risk_defined_in_a_subclass_is_the_one_that_is_used():
 def test_segment_must_be_positive():
     with pytest.raises(ValueError, match="segment"):
         gradient_flow(make_model(), 3.0, 10, segment=0)
+
+
+def test_weights_and_targets_hold_one_value_per_point():
+    """A column of n values means the same as a flat array. Any other shape is refused, and so are point losses
+    that are not flat, because either would broadcast in the weighted sum of the losses."""
+    plain = logistic()
+    weights = 1 + 0.5 * torch.sin(torch.arange(N_TRAIN))
+    flat = gradient_flow(plain.reweighted(weights), 3.0, 10)["density"]
+    assert np.array_equal(gradient_flow(plain.reweighted(weights[:, None]), 3.0, 10)["density"], flat)
+    for wrong in (weights[:-1], torch.ones(2, N_TRAIN // 2)):
+        with pytest.raises(ValueError, match="one value for each of the 30 training points"):
+            plain.reweighted(wrong)
+    group = np.zeros((N_TRAIN, 1))
+    group[10:] = 1.0
+    column = erm_derivative(plain, 0.3, [group], 4)["derivatives"][0]
+    assert np.array_equal(column, erm_derivative(plain, 0.3, [group[:, 0]], 4)["derivatives"][0])
+    columns = AutodiffModel(plain.theta0, lambda th, i, j: plain.point_losses(th, i, j)[:, None], N_TRAIN,
+                            plain.utilities, weights=weights, chunk=7)
+    with pytest.raises(ValueError, match="one loss per point"):
+        gradient_flow(columns, 3.0, 10)
+
+
+def test_a_loss_that_is_affine_in_the_parameter():
+    """Its Hessian is zero, and automatic differentiation returns its gradient without a graph to differentiate
+    again. Both algorithms and their derivatives then give the limit of a loss with vanishing curvature."""
+    X, y, Xt, yt = data()
+    utilities = {"test": (N_TEST, lambda th, i, j: log_likelihood(th, Xt[i:j], yt[i:j]))}
+
+    def affine(theta, i, j):
+        return (0.5 - y[i:j]) * (X[i:j] @ theta)
+
+    def model(curvature=None):
+        losses = affine if curvature is None else lambda th, i, j: affine(th, i, j) + 0.5 * curvature * (th @ th)
+        return AutodiffModel(torch.zeros(DIM), losses, N_TRAIN, utilities, chunk=7)
+
+    theta = model().initial()
+    assert not any(bool(p.any()) for p in model().hessian_products(theta, model().utility_gradients(theta)[0]))
+    mean_gradient = ((0.5 - y)[:, None] * X).mean(0)                  # descent moves along it at unit speed
+    assert torch.allclose(gradient_flow(model(), 3.0, 10)["theta"], -3.0 * mean_gradient, rtol=1e-12)
+    assert torch.allclose(model().fit(0.7, 0.3, theta), -0.7 / 0.3 * mean_gradient, rtol=1e-12)
+    group = np.zeros(N_TRAIN)
+    group[10:] = 1.0
+    for run in (lambda m: gradient_flow(m, 3.0, 10)["density"], lambda m: erm(m, 0.3, 4)["density"],
+                lambda m: gradient_flow_derivative(m, 3.0, 10, [group])["derivatives"][0],
+                lambda m: erm_derivative(m, 0.3, [group], 4)["derivatives"][0]):
+        assert np.allclose(run(model()), run(model(1e-7)), rtol=1e-5, atol=1e-6)
+
+
+def test_fits_do_not_depend_on_the_scale_of_the_objective():
+    """Multiplying the risk and the penalty by the same constant leaves every fit, and so the density, unchanged.
+    The stopping rule of the fit is relative: an absolute one would accept the starting point for a small constant."""
+    X, y, Xt, yt = data()
+    utilities = {"test": (N_TEST, lambda th, i, j: log_likelihood(th, Xt[i:j], yt[i:j]))}
+
+    def density(constant):
+        model = AutodiffModel(torch.zeros(DIM), lambda th, i, j: -constant * log_likelihood(th, X[i:j], y[i:j]),
+                              N_TRAIN, utilities, chunk=7)
+        return erm(model, constant * 0.3, 8)["density"]
+
+    for constant in (1e-10, 1e6):
+        assert np.allclose(density(constant), density(1.0), rtol=1e-7, atol=1e-10)
+    # a starting point that is already the minimizer is accepted, without a warning
+    still = AutodiffModel(torch.zeros(DIM), lambda th, i, j: 0.5 * (X[i:j] @ th) ** 2, N_TRAIN, utilities, chunk=7)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert not bool(still.fit(1.0, 0.3, still.initial()).any())

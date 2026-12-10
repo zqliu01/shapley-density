@@ -47,8 +47,25 @@ class AutodiffModel(Model):
             raise ValueError("give either weights or a risk that carries its own weights, not both")
         self.theta0, self.point_losses, self.n = theta0, point_losses, n_points
         self.utilities, self.chunk = utilities, chunk
-        self.weights = None if weights is None else torch.as_tensor(weights, dtype=theta0.dtype, device=theta0.device)
+        self.weights = None if weights is None else self._per_point(weights, "weights")
         self._risk = risk
+
+    def _per_point(self, values, name: str) -> torch.Tensor:
+        """`values` as a tensor of shape (n,), one value per training point. A column or a row of n values is
+        flattened; any other shape is refused, because it would broadcast against the losses of the points."""
+        x = torch.as_tensor(values, dtype=self.theta0.dtype, device=self.theta0.device)
+        if x.numel() != self.n or x.squeeze().ndim > 1:
+            raise ValueError(f"{name} must hold one value for each of the {self.n} training points; "
+                             f"got shape {tuple(x.shape)}")
+        return x.reshape(-1)
+
+    def _losses(self, theta: torch.Tensor, i: int, j: int) -> torch.Tensor:
+        """The losses of the training points i, ..., j - 1, checked to have shape (j - i,)."""
+        losses = self.point_losses(theta, i, j)
+        if losses.shape != (j - i,):
+            raise ValueError(f"point_losses must return one loss per point, a tensor of shape ({j - i},) for points "
+                             f"{i} to {j - 1}; got shape {tuple(losses.shape)}")
+        return losses
 
     def risk(self, theta: torch.Tensor) -> torch.Tensor:
         """The training risk at theta: the risk given to the model, or else the weighted mean of the point losses.
@@ -65,7 +82,7 @@ class AutodiffModel(Model):
         total = 0.0
         for i in range(0, self.n, self.chunk):
             j = min(i + self.chunk, self.n)
-            losses = self.point_losses(theta, i, j)
+            losses = self._losses(theta, i, j)
             total = total + (losses if self.weights is None else self.weights[i:j] * losses).sum()
         return total / self.n
 
@@ -106,6 +123,8 @@ class AutodiffModel(Model):
     def hessian_products(self, theta: torch.Tensor, vs: list[torch.Tensor]) -> list[torch.Tensor]:
         th = theta.detach().requires_grad_(True)
         g = torch.autograd.grad(self.risk(th), th, create_graph=True)[0]
+        if not g.requires_grad:                               # a risk that is affine in theta: its Hessian is zero
+            return [torch.zeros_like(theta) for _ in vs]
         return [torch.autograd.grad(g @ v, th, retain_graph=j < len(vs) - 1)[0] for j, v in enumerate(vs)]
 
     def utility_gradients(self, theta: torch.Tensor) -> tuple[list[torch.Tensor], list[float]]:
@@ -140,7 +159,7 @@ class AutodiffModel(Model):
         out = []
         for i in range(0, self.n, self.chunk):
             j = min(i + self.chunk, self.n)
-            out.append(vmap(lambda v: jvp(lambda th: self.point_losses(th, i, j), (theta,), (v,))[1])(V).detach().T)  # noqa: B023
+            out.append(vmap(lambda v: jvp(lambda th: self._losses(th, i, j), (theta,), (v,))[1])(V).detach().T)  # noqa: B023
         return [self._double(torch.cat(out))]
 
     def result(self, total: list[torch.Tensor]):
@@ -192,9 +211,12 @@ class AutodiffModel(Model):
         gradients for the step, and halving until the objective is finite and does not increase by more than its
         own rounding error.
 
-        The fit is finished when the norm of the gradient is below `tol`, or below the rounding error of the
-        gradient in the precision of the parameter. If no step is accepted or `max_iter` steps do not finish it,
-        the last accepted parameter is returned with a warning.
+        The gradient is the sum of two terms that cancel at the minimizer, mass times the gradient of the risk and
+        the gradient of the penalty. The fit is finished when its norm is at most `tol` times the sum of the norms
+        of the two terms, where `tol` is not smaller than the rounding error in the precision of the parameter.
+        The rule is relative, so the fit does not change when the risk and the penalty are multiplied by the same
+        constant. If no step is accepted or `max_iter` steps do not finish it, the last accepted parameter is
+        returned with a warning.
         """
         def objective(th):
             with torch.no_grad():
@@ -208,8 +230,8 @@ class AutodiffModel(Model):
             g_risk, g_penalty = mass * torch.autograd.grad(self.risk(th), th)[0], penalty * (theta - self.theta0)
             g = g_risk + g_penalty
             norm = float(torch.linalg.norm(g))
-            reach = max(tol, 50 * eps * float(torch.linalg.norm(g_risk) + torch.linalg.norm(g_penalty)))
-            if norm < reach:
+            reach = max(tol, 50 * eps) * float(torch.linalg.norm(g_risk) + torch.linalg.norm(g_penalty))
+            if norm <= reach:
                 finished = True
                 break
             move = self.solve(theta, mass, penalty, [-g])[0]
@@ -236,8 +258,8 @@ class AutodiffModel(Model):
         """The loss of a target as functions of theta whose sum it is, one for each chunk of points with weight."""
         if callable(target):
             return [target]
-        d = torch.as_tensor(target, dtype=self.theta0.dtype, device=self.theta0.device) / self.n
-        return [lambda th, i=i: (d[i:i + self.chunk] * self.point_losses(th, i, min(i + self.chunk, self.n))).sum()
+        d = self._per_point(target, "a target given as weights") / self.n
+        return [lambda th, i=i: (d[i:i + self.chunk] * self._losses(th, i, min(i + self.chunk, self.n))).sum()
                 for i in range(0, self.n, self.chunk) if bool((d[i:i + self.chunk] != 0).any())]
 
     @staticmethod
@@ -301,7 +323,7 @@ class AutodiffModel(Model):
             j = min(i + self.chunk, self.n)
 
             def along_tau(th, i=i, j=j):
-                return jvp(lambda t: self.point_losses(t, i, j), (th,), (tau,))[1]
+                return jvp(lambda t: self._losses(t, i, j), (th,), (tau,))[1]
 
             out.append(vmap(lambda v: jvp(along_tau, (theta,), (v,))[1])(V).detach().T)  # noqa: B023
         return [self._double(torch.cat(out))]

@@ -25,7 +25,7 @@ import torch
 
 from ..version import code_version
 from .algorithm2 import flow_model
-from .common import DATA_DIR, eval_ll, setup_determinism
+from .common import DATA_DIR, eval_ll, inputs_record, setup_determinism
 from .output_layer import curvature_bound, setup, top_eigenvalue
 
 HORIZON = 50.0
@@ -68,7 +68,8 @@ def main() -> None:
             print(rows[-1], flush=True)
         if k == N:
             lam_T = top_eigenvalue(layer, theta, train_rows)
-    flow = {"code_version": code_version(), "T": args.T, "N": N, "h": h, "curvature_bound": bound, "h_times_bound": h * bound,
+    flow = {"code_version": code_version(), **inputs_record(args.data_dir, args.body),
+            "T": args.T, "N": N, "h": h, "curvature_bound": bound, "h_times_bound": h * bound,
             "top_eigenvalue_at_start": top_eigenvalue(layer, theta0, train_rows), "top_eigenvalue_at_T": lam_T,
             "train_excerpts": len(train_rows), "parameters": layer.size,
             "heldout_excerpts": {u: len(r) for u, r in heldout_rows.items()}, "torch": torch.__version__}

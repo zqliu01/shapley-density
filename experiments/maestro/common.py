@@ -8,6 +8,7 @@ model improves.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass
@@ -21,6 +22,43 @@ from .model import MusicTransformer
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data" / "maestro"
+
+
+# ---------------------------------------------------------------- what a result was computed from
+# flow_setup.py and every run of run_shape.py record the fingerprints of the sample and of the pretrained body they
+# used, and a run also that of the density array it writes next to its record. analyze.py summarizes runs only if
+# all of them, and the flow settings, record the sample in data/maestro and one body, and if every array is the one
+# of its record, so that results of different samples, bodies or runs are never combined. The records that the
+# repository ships were made before these fields existed; the fields were added to them afterwards, from the sample,
+# the body and the arrays of those runs.
+def _digest(arrays: dict[str, np.ndarray]) -> str:
+    digest = hashlib.sha256()
+    for name in sorted(arrays):
+        a = np.ascontiguousarray(arrays[name])
+        digest.update(f"{name} {a.dtype.str} {a.shape}".encode())
+        digest.update(a.tobytes())
+    return digest.hexdigest()
+
+
+def sample_fingerprint(data_dir: Path = DATA_DIR) -> str:
+    """SHA-256 of the arrays of sample.npz: the training excerpts with their compositions and groups, and the
+    held-out sets."""
+    z = np.load(data_dir / "sample.npz")
+    return _digest({name: z[name] for name in z.files})
+
+
+def body_fingerprint(body_path: Path) -> str:
+    """SHA-256 of the pretrained parameters in the file that pretrain.py writes."""
+    return _digest({"body": torch.load(body_path, map_location="cpu").numpy()})
+
+
+def density_fingerprint(phi: np.ndarray) -> str:
+    """SHA-256 of the density array of a run."""
+    return _digest({"density": phi})
+
+
+def inputs_record(data_dir: Path, body_path: Path) -> dict[str, str]:
+    return {"sample": sample_fingerprint(data_dir), "body": body_fingerprint(body_path)}
 
 
 def setup_determinism() -> None:

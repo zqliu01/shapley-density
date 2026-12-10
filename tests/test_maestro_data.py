@@ -10,7 +10,9 @@ import json
 import numpy as np
 import pytest
 
+from experiments.maestro import analyze
 from experiments.maestro import prepare_data as P
+from experiments.maestro.common import body_fingerprint, density_fingerprint, sample_fingerprint
 from experiments.maestro.compositions import composition_keys
 
 BACH, BEETHOVEN, CHOPIN = "Johann Sebastian Bach", "Ludwig van Beethoven", "Frédéric Chopin"
@@ -180,3 +182,82 @@ def test_heldout_sets_do_not_depend_on_which_composers_are_held_out(data, tmp_pa
     assert {f"heldout_{c}" for c in P.GROUP_NAMES} <= set(all_six.files)
     for c in kept:
         assert np.array_equal(all_six[f"heldout_{c}"], sample[f"heldout_{c}"])
+
+
+def analysis_stops(tmp_path, monkeypatch, data_dir, change=None, array_of=None) -> str:
+    """Runs the analysis on a copy of the shipped records, changed by `change`, and returns the message it stops
+    with. Each record is given the density array of its own run, or of the run that `array_of` names for it."""
+    results = tmp_path / "results"
+    (results / "runs").mkdir(parents=True)
+    for path in [analyze.RESULTS_DIR / "flow.json", *sorted((analyze.RESULTS_DIR / "runs").glob("*.json"))]:
+        with open(path) as f:
+            record = json.load(f)
+        if change is not None:
+            change(path.name, record)
+        with open(results / path.relative_to(analyze.RESULTS_DIR), "w") as f:
+            json.dump(record, f)
+        if path.name != "flow.json":
+            source = (array_of or {}).get(path.stem, path.stem)
+            (results / "runs" / f"{path.stem}.phi.npy").symlink_to(analyze.RESULTS_DIR / "runs" / f"{source}.phi.npy")
+    monkeypatch.setattr("sys.argv", ["analyze", "--data-dir", str(data_dir), "--results", str(results)])
+    with pytest.raises(SystemExit) as stop:
+        analyze.main()
+    assert not list(results.glob("*.csv"))
+    return str(stop.value)
+
+
+def test_analysis_refuses_results_of_another_sample_or_body(data, tmp_path, monkeypatch):
+    """The shipped runs and flow settings record the sample of the paper and one pretrained body, and the analysis
+    summarizes only records that agree with the data and with each other."""
+    sample, _, summary, _ = data
+    if summary["seed"] != 0:
+        pytest.skip("data/maestro holds another sample than the one of the paper")
+    fingerprint = sample_fingerprint(P.DATA_DIR)
+    records = [analyze.RESULTS_DIR / "flow.json", *sorted((analyze.RESULTS_DIR / "runs").glob("*.json"))]
+    assert len(records) == 15
+    for path in records:
+        with open(path) as f:
+            record = json.load(f)
+        assert record["sample"] == fingerprint and record["body"] == json.loads(records[0].read_text())["body"]
+        if path.name != "flow.json":
+            assert record["density"] == density_fingerprint(np.load(path.with_suffix(".phi.npy")))
+    body = P.ROOT / "raw" / "maestro" / "pretrain" / "body.pt"
+    if body.exists():
+        assert body_fingerprint(body) == json.loads(records[0].read_text())["body"]
+
+    # a sample in which two training excerpts have changed places: same groups and compositions, other excerpts
+    other = tmp_path / "data"
+    other.mkdir()
+    arrays = {name: sample[name].copy() for name in sample.files}
+    arrays["train_x"][[0, 1]] = arrays["train_x"][[1, 0]]
+    np.savez(other / "sample.npz", **arrays)
+    (other / "summary.json").symlink_to(P.DATA_DIR / "summary.json")
+    assert "another sample" in analysis_stops(tmp_path / "a", monkeypatch, other)
+
+    def untagged(name, record):
+        if name == "g3_minus.json":
+            del record["sample"], record["body"]
+
+    def other_body(name, record):
+        if name == "g3_minus.json":
+            record["body"] = "0" * 64
+
+    def other_flow(name, record):
+        if name != "flow.json":
+            record["body"] = "0" * 64
+
+    assert "g3_minus.json does not record" in analysis_stops(tmp_path / "b", monkeypatch, P.DATA_DIR, untagged)
+    assert "g3_minus.json was computed with another pretrained body" in analysis_stops(tmp_path / "c", monkeypatch,
+                                                                                     P.DATA_DIR, other_body)
+    assert "another pretrained body than flow.json" in analysis_stops(tmp_path / "d", monkeypatch, P.DATA_DIR,
+                                                                      other_flow)
+
+    def other_horizon(name, record):
+        if name == "flow.json":
+            record["T"], record["N"] = 25.0, 2000
+
+    assert "base.json does not have the horizon" in analysis_stops(tmp_path / "e", monkeypatch, P.DATA_DIR,
+                                                                   other_horizon)
+    # a record next to the density array of another run
+    assert "g3_minus.json does not describe the density array" in analysis_stops(
+        tmp_path / "f", monkeypatch, P.DATA_DIR, array_of={"g3_minus": "g3_plus"})

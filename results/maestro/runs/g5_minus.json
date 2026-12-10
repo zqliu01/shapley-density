@@ -32,6 +32,9 @@
   "backward": 1626.941234588623
  },
  "code_version": "94760e3c1c1888b9687bf7ea86c6a5dad354c488",
+ "sample": "6b2fb151027d8a069e9496a372f727e1ca5c83872410c70dab630ed51d0716d1",
+ "body": "2ba42e23386c0e2c17e80b48a9e69a63a33bdd457da8b3d9cb7dccc954505df2",
+ "density": "8744aa43f575cd67cd147c0c4a1a635a90e4c31ffe2bd9a1c406d9884128bd43",
  "reweight_group": 5,
  "eps": -0.05,
  "torch": "2.12.1+cu130",
